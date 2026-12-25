@@ -175,8 +175,9 @@
       background: rgba(251, 191, 36, 0.16);
       border: 1px solid rgba(251, 191, 36, 0.5);
       color: #fde68a;
-      min-width: 120px;
+      min-width: 168px;
       text-align: center;
+      white-space: nowrap;
     }
 
     .live-readout.is-idle {
@@ -320,6 +321,12 @@
     }
 
     .status-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 176px;
+      flex-shrink: 0;
+      white-space: nowrap;
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 700;
