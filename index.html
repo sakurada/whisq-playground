@@ -694,6 +694,8 @@
       border: 1px solid #334155;
       touch-action: none;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
     .pad-btn {
@@ -710,6 +712,11 @@
       padding: 2px;
       cursor: pointer;
       overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
       transition: transform 0.06s ease, box-shadow 0.08s ease, background-color 0.08s ease, border-color 0.08s ease, opacity 0.12s ease;
     }
 
@@ -1317,10 +1324,11 @@
         constructor() {
           this.ctx = null;
           this.masterGain = null;
+          this.compressor = null;
           this.wave = 'epiano';
           this.volume = 0.65;
           this.muted = false;
-          this.activeVoices = [];
+          this.voices = new Map(); // midi -> { oscs, gain }
         }
 
         ensureContext() {
@@ -1330,8 +1338,19 @@
               if (!AudioCtx) return false;
               this.ctx = new AudioCtx();
               this.masterGain = this.ctx.createGain();
-              this.masterGain.gain.value = this.muted ? 0 : this.volume * 0.45;
-              this.masterGain.connect(this.ctx.destination);
+              this.masterGain.gain.value = this.muted ? 0 : this.volume * 0.48;
+              if (typeof this.ctx.createDynamicsCompressor === 'function') {
+                this.compressor = this.ctx.createDynamicsCompressor();
+                this.compressor.threshold.value = -14;
+                this.compressor.knee.value = 18;
+                this.compressor.ratio.value = 6;
+                this.compressor.attack.value = 0.004;
+                this.compressor.release.value = 0.12;
+                this.masterGain.connect(this.compressor);
+                this.compressor.connect(this.ctx.destination);
+              } else {
+                this.masterGain.connect(this.ctx.destination);
+              }
             }
             if (this.ctx.state === 'suspended') {
               this.ctx.resume().catch(() => {});
@@ -1344,89 +1363,118 @@
 
         updateGain() {
           if (this.masterGain && this.ctx) {
-            const target = this.muted ? 0 : this.volume * 0.45;
+            const target = this.muted ? 0 : this.volume * 0.48;
             this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
           }
         }
 
-        stopAll() {
-          if (!this.ctx) return;
+        releaseVoice(voice) {
+          if (!this.ctx || !voice) return;
           const now = this.ctx.currentTime;
-          this.activeVoices.forEach((v) => {
-            try {
-              v.gain.gain.cancelScheduledValues(now);
-              v.gain.gain.setTargetAtTime(0.0001, now, 0.04);
-              v.oscs.forEach((o) => {
-                try { o.stop(now + 0.16); } catch (_) {}
-              });
-            } catch (_) {}
-          });
-          this.activeVoices = [];
+          try {
+            voice.gain.gain.cancelScheduledValues(now);
+            voice.gain.gain.setTargetAtTime(0.0001, now, 0.04);
+            voice.oscs.forEach((o) => {
+              try { o.stop(now + 0.18); } catch (_) {}
+            });
+          } catch (_) {}
         }
 
-        playChord(midiList) {
-          if (!this.ensureContext() || !midiList || midiList.length === 0) return;
-          this.stopAll();
+        stopNote(midi) {
+          const voice = this.voices.get(midi);
+          if (!voice) return;
+          this.voices.delete(midi);
+          this.releaseVoice(voice);
+        }
+
+        stopAll() {
+          if (!this.ctx) {
+            this.voices.clear();
+            return;
+          }
+          this.voices.forEach((voice) => this.releaseVoice(voice));
+          this.voices.clear();
+        }
+
+        startNote(midi) {
+          if (!this.ensureContext()) return;
+          if (this.voices.has(midi)) return;
 
           const now = this.ctx.currentTime;
-          const perNoteGain = 0.7 / Math.sqrt(midiList.length);
+          const perNoteGain = 0.44;
+          const freq = 440 * Math.pow(2, (midi - 69) / 12);
+          const env = this.ctx.createGain();
+          env.connect(this.masterGain);
 
-          midiList.forEach((midi) => {
-            const freq = 440 * Math.pow(2, (midi - 69) / 12);
-            const env = this.ctx.createGain();
-            env.connect(this.masterGain);
+          const oscs = [];
 
-            const oscs = [];
+          if (this.wave === 'epiano') {
+            const o1 = this.ctx.createOscillator();
+            const o2 = this.ctx.createOscillator();
+            const o2Gain = this.ctx.createGain();
+            o1.type = 'triangle';
+            o2.type = 'sine';
+            o1.frequency.setValueAtTime(freq, now);
+            o2.frequency.setValueAtTime(freq * 2, now);
+            o2Gain.gain.setValueAtTime(0.28, now);
+            o2Gain.gain.exponentialRampToValueAtTime(0.02, now + 0.45);
+            o1.connect(env);
+            o2.connect(o2Gain);
+            o2Gain.connect(env);
+            env.gain.setValueAtTime(0.001, now);
+            env.gain.linearRampToValueAtTime(perNoteGain, now + 0.012);
+            env.gain.exponentialRampToValueAtTime(perNoteGain * 0.45, now + 0.35);
+            o1.start(now);
+            o2.start(now);
+            oscs.push(o1, o2);
+          } else if (this.wave === 'pad') {
+            const o1 = this.ctx.createOscillator();
+            const o2 = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            o1.type = 'sawtooth';
+            o2.type = 'triangle';
+            o1.frequency.setValueAtTime(freq, now);
+            o2.frequency.setValueAtTime(freq * 1.004, now);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(Math.min(freq * 4, 2400), now);
+            o1.connect(filter);
+            o2.connect(filter);
+            filter.connect(env);
+            env.gain.setValueAtTime(0.001, now);
+            env.gain.linearRampToValueAtTime(perNoteGain * 0.75, now + 0.12);
+            o1.start(now);
+            o2.start(now);
+            oscs.push(o1, o2);
+          } else {
+            const o1 = this.ctx.createOscillator();
+            o1.type = 'sine';
+            o1.frequency.setValueAtTime(freq, now);
+            o1.connect(env);
+            env.gain.setValueAtTime(0.001, now);
+            env.gain.linearRampToValueAtTime(perNoteGain * 0.9, now + 0.015);
+            o1.start(now);
+            oscs.push(o1);
+          }
 
-            if (this.wave === 'epiano') {
-              const o1 = this.ctx.createOscillator();
-              const o2 = this.ctx.createOscillator();
-              const o2Gain = this.ctx.createGain();
-              o1.type = 'triangle';
-              o2.type = 'sine';
-              o1.frequency.setValueAtTime(freq, now);
-              o2.frequency.setValueAtTime(freq * 2, now);
-              o2Gain.gain.setValueAtTime(0.28, now);
-              o2Gain.gain.exponentialRampToValueAtTime(0.02, now + 0.45);
-              o1.connect(env);
-              o2.connect(o2Gain);
-              o2Gain.connect(env);
-              env.gain.setValueAtTime(0.001, now);
-              env.gain.linearRampToValueAtTime(perNoteGain, now + 0.012);
-              env.gain.exponentialRampToValueAtTime(perNoteGain * 0.45, now + 0.35);
-              o1.start(now);
-              o2.start(now);
-              oscs.push(o1, o2);
-            } else if (this.wave === 'pad') {
-              const o1 = this.ctx.createOscillator();
-              const o2 = this.ctx.createOscillator();
-              const filter = this.ctx.createBiquadFilter();
-              o1.type = 'sawtooth';
-              o2.type = 'triangle';
-              o1.frequency.setValueAtTime(freq, now);
-              o2.frequency.setValueAtTime(freq * 1.004, now);
-              filter.type = 'lowpass';
-              filter.frequency.setValueAtTime(Math.min(freq * 4, 2400), now);
-              o1.connect(filter);
-              o2.connect(filter);
-              filter.connect(env);
-              env.gain.setValueAtTime(0.001, now);
-              env.gain.linearRampToValueAtTime(perNoteGain * 0.75, now + 0.12);
-              o1.start(now);
-              o2.start(now);
-              oscs.push(o1, o2);
-            } else {
-              const o1 = this.ctx.createOscillator();
-              o1.type = 'sine';
-              o1.frequency.setValueAtTime(freq, now);
-              o1.connect(env);
-              env.gain.setValueAtTime(0.001, now);
-              env.gain.linearRampToValueAtTime(perNoteGain * 0.9, now + 0.015);
-              o1.start(now);
-              oscs.push(o1);
+          this.voices.set(midi, { oscs: oscs, gain: env });
+        }
+
+        syncNotes(desiredMidiSet) {
+          if (!desiredMidiSet || desiredMidiSet.size === 0) {
+            this.stopAll();
+            return;
+          }
+          if (!this.ensureContext()) return;
+
+          Array.from(this.voices.keys()).forEach((midi) => {
+            if (!desiredMidiSet.has(midi)) {
+              this.stopNote(midi);
             }
-
-            this.activeVoices.push({ oscs: oscs, gain: env });
+          });
+          desiredMidiSet.forEach((midi) => {
+            if (!this.voices.has(midi)) {
+              this.startNote(midi);
+            }
           });
         }
       }
@@ -1449,8 +1497,7 @@
         hoveredOctave: null,
         lockedOctave: null,
         hoveredBaseMidi: null,
-        pressedBaseMidi: null,
-        isPointerDown: false,
+        activePointers: new Map(), // pointerId -> { baseMidi }
         grids: {
           left: {
             id: 'left',
@@ -1874,6 +1921,13 @@
           baseLabelEl.textContent = midiToInfo(v).full;
           renderAllGrids();
         });
+
+        const gridEl = document.getElementById(`grid-${side}`);
+        if (gridEl) {
+          ['contextmenu', 'selectstart', 'gesturestart', 'gesturechange'].forEach((evtName) => {
+            gridEl.addEventListener(evtName, (e) => e.preventDefault(), { passive: false });
+          });
+        }
       }
 
       function renderSingleGrid(side) {
@@ -1940,25 +1994,26 @@
           `;
 
           btn.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
             e.preventDefault();
-            focusAppBody();
-            state.isPointerDown = true;
-            state.pressedBaseMidi = cell.midi;
-            state.hoveredBaseMidi = cell.midi;
-            triggerCurrentChordSound();
-            updateSyncHighlights();
-          });
-
-          btn.addEventListener('pointerenter', () => {
-            state.hoveredBaseMidi = cell.midi;
-            if (state.isPointerDown && state.pressedBaseMidi !== cell.midi) {
-              state.pressedBaseMidi = cell.midi;
-              triggerCurrentChordSound();
+            if (e.pointerType === 'mouse') {
+              focusAppBody();
+              state.hoveredBaseMidi = cell.midi;
             }
+            synth.ensureContext();
+            state.activePointers.set(e.pointerId, { baseMidi: cell.midi });
+            syncActiveSound();
             updateSyncHighlights();
           });
 
-          btn.addEventListener('pointerleave', () => {
+          btn.addEventListener('pointerenter', (e) => {
+            if (e.pointerType !== 'mouse') return;
+            state.hoveredBaseMidi = cell.midi;
+            updateSyncHighlights();
+          });
+
+          btn.addEventListener('pointerleave', (e) => {
+            if (e.pointerType !== 'mouse') return;
             if (state.hoveredBaseMidi === cell.midi) {
               state.hoveredBaseMidi = null;
               updateSyncHighlights();
@@ -2056,16 +2111,36 @@
       // ==========================================
       // 7. 同期ハイライト・発音・ステータス更新
       // ==========================================
-      function triggerCurrentChordSound() {
-        if (state.pressedBaseMidi === null) return;
-        const chordMap = getChordMap(state.pressedBaseMidi);
-        synth.playChord(Array.from(chordMap.keys()));
+      function getActivePlayingMap() {
+        const merged = new Map();
+        state.activePointers.forEach((entry) => {
+          if (entry.baseMidi === null || entry.baseMidi === undefined) return;
+          const chordMap = getChordMap(entry.baseMidi);
+          chordMap.forEach((info, midi) => {
+            const existing = merged.get(midi);
+            if (!existing || info.isRoot) {
+              merged.set(midi, info);
+            }
+          });
+        });
+        return merged;
       }
 
-      function releasePadPress() {
-        if (!state.isPointerDown && state.pressedBaseMidi === null) return;
-        state.isPointerDown = false;
-        state.pressedBaseMidi = null;
+      function syncActiveSound() {
+        const playingMap = getActivePlayingMap();
+        synth.syncNotes(new Set(playingMap.keys()));
+      }
+
+      function releasePointer(pointerId) {
+        if (!state.activePointers.has(pointerId)) return;
+        state.activePointers.delete(pointerId);
+        syncActiveSound();
+        updateSyncHighlights();
+      }
+
+      function releaseAllPointers() {
+        if (state.activePointers.size === 0) return;
+        state.activePointers.clear();
         synth.stopAll();
         updateSyncHighlights();
       }
@@ -2114,18 +2189,40 @@
 
       function updateSyncHighlights() {
         const activeOctFocus = state.hoveredOctave !== null ? state.hoveredOctave : state.lockedOctave;
-        const playingMap = getChordMap(state.pressedBaseMidi);
-        const previewMap = state.pressedBaseMidi === null ? getChordMap(state.hoveredBaseMidi) : new Map();
+        const hasActivePointers = state.activePointers.size > 0;
+        const playingMap = getActivePlayingMap();
+        const previewMap = !hasActivePointers ? getChordMap(state.hoveredBaseMidi) : new Map();
         const activeChord = getActiveChordKey();
         const isChordMode = activeChord !== 'off';
 
         const readout = document.getElementById('live-readout');
-        const targetBase = state.pressedBaseMidi !== null ? state.pressedBaseMidi : state.hoveredBaseMidi;
         if (readout) {
-          if (targetBase !== null) {
-            const baseName = midiToInfo(targetBase).full;
+          if (hasActivePointers) {
+            const baseMidis = Array.from(
+              new Set(
+                Array.from(state.activePointers.values())
+                  .map((p) => p.baseMidi)
+                  .filter((m) => m !== null && m !== undefined)
+              )
+            ).sort((a, b) => a - b);
+
+            if (baseMidis.length > 0) {
+              const parts = baseMidis.slice(0, 4).map((m) => {
+                const name = midiToInfo(m).full;
+                return isChordMode ? `${name} ${getChordShort(activeChord)}` : name;
+              });
+              const suffix = baseMidis.length > 4 ? ` +${baseMidis.length - 4}` : '';
+              const sep = isChordMode ? ' + ' : ' · ';
+              readout.textContent = `♪ ${parts.join(sep)}${suffix}`;
+              readout.classList.remove('is-idle');
+            } else {
+              readout.textContent = t('readoutIdle');
+              readout.classList.add('is-idle');
+            }
+          } else if (state.hoveredBaseMidi !== null) {
+            const baseName = midiToInfo(state.hoveredBaseMidi).full;
             const label = isChordMode ? `${baseName} ${getChordShort(activeChord)}` : baseName;
-            readout.textContent = state.pressedBaseMidi !== null ? `♪ ${label}` : `${t('readoutPreviewPrefix')}${label}`;
+            readout.textContent = `${t('readoutPreviewPrefix')}${label}`;
             readout.classList.remove('is-idle');
           } else {
             readout.textContent = t('readoutIdle');
@@ -2168,8 +2265,8 @@
 
       function onChordStateChanged() {
         updateChordUI();
-        if (state.isPointerDown && state.pressedBaseMidi !== null) {
-          triggerCurrentChordSound();
+        if (state.activePointers.size > 0) {
+          syncActiveSound();
         }
         updateSyncHighlights();
       }
@@ -2232,8 +2329,14 @@
           state.heldKeyStack = [];
           onChordStateChanged();
         }
-        releasePadPress();
+        releaseAllPointers();
         updateFocusIndicator();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          releaseAllPointers();
+        }
       });
 
       document.addEventListener('DOMContentLoaded', focusAppBody);
@@ -2247,14 +2350,39 @@
       }, { passive: true });
 
       document.body.addEventListener('pointerdown', (e) => {
-        if (!isTextOrNumberInput(e.target)) {
+        if (e.pointerType === 'mouse' && !isTextOrNumberInput(e.target)) {
           window.focus();
           updateFocusIndicator();
         }
       }, true);
 
-      window.addEventListener('pointerup', releasePadPress);
-      window.addEventListener('pointercancel', releasePadPress);
+      window.addEventListener('touchstart', () => {
+        synth.ensureContext();
+      }, { capture: true, passive: true });
+
+      window.addEventListener('pointermove', (e) => {
+        const entry = state.activePointers.get(e.pointerId);
+        if (!entry) return;
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          releasePointer(e.pointerId);
+          return;
+        }
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const pad = el && el.closest ? el.closest('.pad-btn') : null;
+        if (!pad) return;
+        const midi = parseInt(pad.dataset.midi, 10);
+        if (!Number.isNaN(midi) && entry.baseMidi !== midi) {
+          entry.baseMidi = midi;
+          if (e.pointerType === 'mouse') {
+            state.hoveredBaseMidi = midi;
+          }
+          syncActiveSound();
+          updateSyncHighlights();
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => releasePointer(e.pointerId));
+      window.addEventListener('pointercancel', (e) => releasePointer(e.pointerId));
 
       // ==========================================
       // 9. 初期化
