@@ -10,7 +10,7 @@ An unofficial web tool to visually and audibly compare and play **WHiSq (Wicki�
 ## Features
 
 - **Side-by-Side Comparison & Single-Grid View**
-  - **Compare (2)**: Displays **Launchpad Chromatic `(+1, +5)`** on the left and **WHiSq `(+2, +5)`** on the right by default (both starting at C3 / MIDI 48).
+  - **Compare (2)**: Displays **WHiSq `(+2, +5)`** on the left (Grid A) and **Launchpad Chromatic `(+1, +5)`** on the right (Grid B) by default (both starting at C3 / MIDI 48).
   - **Single (Left) / Single (Right)**: Focuses on a single enlarged grid centered on screen for playing or inspecting one layout at a time (settings for the hidden grid are preserved).
   - Switch between Sequential `(+1, +8)`, Harmonic Table-like `(+7, +4)`, Jankó-like `(+2, +1)`, Scale (In-Key, 4th shift), or any custom `(Δx, Δy)` intervals and starting MIDI note.
 - **Synchronized Note Highlighting & Web Audio Synth**
