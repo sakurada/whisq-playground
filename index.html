@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>whisq-playground | 8×8 グリッド音階レイアウト比較ツール</title>
+  <meta name="description" content="hsjoihs 氏考案の WHiSq 配列と、Launchpad 標準をはじめとする各種 8×8 グリッドコントローラーの音階レイアウトを視覚的・聴覚的に比較・検証できる非公式 Web ツール。" />
+  <meta name="theme-color" content="#0f172a" />
+
+  <!-- Open Graph (OGP) メタタグ -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="whisq-playground" />
+  <meta property="og:title" content="whisq-playground | 8×8 グリッド音階レイアウト比較ツール" />
+  <meta property="og:description" content="hsjoihs 氏考案の WHiSq 配列と Launchpad 標準 Chromatic などの 8×8 音階レイアウトを並列比較・単独試奏。同音連動発音・オクターブ色分け・重複可視化・左手キーボードコード演奏対応。" />
+  <meta property="og:url" content="https://sakurada.github.io/whisq-playground/" />
+  <!-- <meta property="og:image" content="https://sakurada.github.io/whisq-playground/ogp.png" /> -->
+
+  <!-- Twitter / X Card メタタグ -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="whisq-playground | 8×8 グリッド音階レイアウト比較ツール" />
+  <meta name="twitter:description" content="hsjoihs 氏考案の WHiSq 配列と Launchpad 標準などの 8×8 音階レイアウトを視覚・音で比較・試奏できる非公式ツール。" />
+
+  <!-- インラインSVGファビコン（4×4ミニグリッド＋コード発光モチーフ） -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cg transform='translate(10,10)'%3E%3Crect x='0' y='0' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='11.6' y='0' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='23.3' y='0' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='35' y='0' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='0' y='11.6' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='11.6' y='11.6' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='23.3' y='11.6' width='9' height='9' rx='2' fill='%2338bdf8'/%3E%3Crect x='35' y='11.6' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='0' y='23.3' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='11.6' y='23.3' width='9' height='9' rx='2' fill='%2338bdf8'/%3E%3Crect x='23.3' y='23.3' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='35' y='23.3' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='0' y='35' width='9' height='9' rx='2' fill='%23f59e0b'/%3E%3Crect x='11.6' y='35' width='9' height='9' rx='2' fill='%23334155'/%3E%3Crect x='23.3' y='35' width='9' height='9' rx='2' fill='%2338bdf8'/%3E%3Crect x='35' y='35' width='9' height='9' rx='2' fill='%23334155'/%3E%3C/g%3E%3C/svg%3E" />
+
+  <style>
+    /* =========================================
+       1. ベース・カラー変数＆リセット
+       ========================================= */
+    :root {
+      --bg-app: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-panel-alt: #131c2e;
+      --bg-control: #0f172a;
+      --bg-pad: #1e293b;
+      --border-subtle: #334155;
+      --border-strong: #475569;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+
+      --accent-amber: #fbbf24;
+      --accent-sky: #38bdf8;
+      --accent-fuchsia: #e879f9;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      outline: none;
+    }
+
+    body:focus {
+      outline: none;
+    }
+
+    button, select, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* =========================================
+       2. ヘッダー＆ツールバー
+       ========================================= */
+    .app-header {
+      background: linear-gradient(180deg, #162033 0%, #0f172a 100%);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 16px;
+    }
+
+    .header-inner {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
+      display: grid;
+      grid-template-columns: repeat(3, 5px);
+      gap: 2px;
+      place-content: center;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);
+      flex-shrink: 0;
+    }
+
+    .brand-icon span {
+      width: 5px;
+      height: 5px;
+      border-radius: 1.5px;
+      background: rgba(255, 255, 255, 0.92);
+    }
+
+    .brand-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .brand-sub a {
+      color: #f5d0fe;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      transition: color 0.15s ease;
+    }
+
+    .brand-sub a:hover {
+      color: #ffffff;
+    }
+
+    .audio-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-readout {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+      min-width: 120px;
+      text-align: center;
+    }
+
+    .live-readout.is-idle {
+      background: var(--bg-panel);
+      border-color: var(--border-subtle);
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .ctrl-select, .ctrl-input {
+      background: var(--bg-control);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+      font-size: 12px;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .ctrl-select:focus, .ctrl-input:focus {
+      border-color: var(--accent-sky);
+    }
+
+    .ctrl-input[type="number"] {
+      width: 54px;
+      font-family: var(--font-mono);
+      text-align: center;
+      padding: 4px;
+    }
+
+    .vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 3px 8px;
+    }
+
+    .vol-wrap input[type="range"] {
+      width: 70px;
+      accent-color: var(--accent-sky);
+      cursor: pointer;
+    }
+
+    .btn-mute {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px;
+      line-height: 1;
+    }
+
+    /* =========================================
+       3. コントロールバー
+       ========================================= */
+    .control-bar {
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 16px;
+    }
+
+    .control-inner {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 12px;
+    }
+
+    /* コード＆US左手キーマップカード */
+    .chord-card {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chord-card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-amber);
+      white-space: nowrap;
+    }
+
+    .mode-segmented {
+      display: inline-flex;
+      background: #0b1120;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .mode-btn:hover {
+      color: var(--text-main);
+    }
+
+    .mode-btn.is-active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+    }
+
+    .mode-btn[data-kbd-mode].is-active {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+    }
+
+    .status-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: #0f172a;
+      border: 1px solid var(--border-subtle);
+      color: #cbd5e1;
+    }
+
+    .status-badge.is-holding {
+      background: rgba(245, 158, 11, 0.28);
+      border-color: var(--accent-amber);
+      color: #fef3c7;
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+    }
+
+    .status-badge.is-base-active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #e0f2fe;
+    }
+
+    /* フォーカス状態バッジ */
+    .focus-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      margin-left: auto;
+    }
+
+    .focus-pill.is-unfocused {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: var(--accent-amber);
+      color: #fef3c7;
+      animation: focusPulse 1.8s ease-in-out infinite;
+    }
+
+    .focus-pill.is-unfocused:hover {
+      background: rgba(245, 158, 11, 0.36);
+      color: #ffffff;
+    }
+
+    .focus-pill.is-focused {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      cursor: default;
+      animation: none;
+    }
+
+    .focus-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    @keyframes focusPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); }
+    }
+
+    /* 物理配列風キーマップ */
+    .keymap-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .keymap-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .keymap-row.row-1 { padding-left: 36px; }
+    .keymap-row.row-2 { padding-left: 0; }
+    .keymap-row.row-3 { padding-left: 16px; }
+
+    .kbd-cap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: 0 2px 0 #020617;
+      transition: transform 0.06s ease, box-shadow 0.08s ease, background-color 0.08s ease, border-color 0.08s ease;
+    }
+
+    .kbd-cap:hover {
+      background: #1e293b;
+      color: #ffffff;
+    }
+
+    .kbd-cap:active,
+    .kbd-cap.is-held {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #020617, 0 0 12px rgba(251, 191, 36, 0.65);
+    }
+
+    .kbd-cap.is-held {
+      background: rgba(245, 158, 11, 0.34);
+      border-color: var(--accent-amber);
+      color: #fef3c7;
+    }
+
+    .kbd-cap.is-base {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--accent-sky);
+      color: #e0f2fe;
+    }
+
+    .kbd-key {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #fcd34d;
+    }
+
+    /* 右側：表示モード・スケール・トグル群 */
+    .options-card {
+      flex: 1;
+      min-width: 280px;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .options-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+    }
+
+    .field-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-control);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .toggle-pill:hover {
+      border-color: var(--border-strong);
+    }
+
+    .toggle-pill input {
+      accent-color: var(--accent-sky);
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    /* オクターブ凡例バー */
+    .octave-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(51, 65, 85, 0.7);
+    }
+
+    .octave-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .oct-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-control);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .oct-chip:hover {
+      transform: translateY(-1px);
+      border-color: #94a3b8;
+    }
+
+    .oct-chip.is-locked {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 1px #ffffff, 0 0 10px rgba(255, 255, 255, 0.25);
+    }
+
+    .oct-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .hint-text {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================
+       4. メイン：8×8 グリッドエリア（比較＆単独）
+       ========================================= */
+    .main-stage {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 14px 16px 24px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .main-stage.is-single {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+    }
+
+    .main-stage.is-single .grid-panel {
+      width: 100%;
+      max-width: 680px;
+    }
+
+    .grid-panel.is-hidden-panel {
+      display: none;
+    }
+
+    @media (max-width: 980px) {
+      .main-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .grid-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent-sky);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .panel-badge.is-right {
+      background: rgba(232, 121, 249, 0.16);
+      color: var(--accent-fuchsia);
+      border-color: rgba(232, 121, 249, 0.4);
+    }
+
+    .panel-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 7px 10px;
+    }
+
+    .vector-inputs {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .start-note-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #fde68a;
+      min-width: 28px;
+    }
+
+    /* =========================================
+       5. 8×8 パッドグリッド本体
+       ========================================= */
+    .pad-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 5px;
+      background: #090e1a;
+      padding: 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid #334155;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .pad-btn {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 7px;
+      border: 1.5px solid #334155;
+      background-color: var(--bg-pad);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.06s ease, box-shadow 0.08s ease, background-color 0.08s ease, border-color 0.08s ease, opacity 0.12s ease;
+    }
+
+    .pad-btn.has-oct-color {
+      background-color: #162033;
+      background-image: linear-gradient(var(--oct-tint), var(--oct-tint));
+    }
+
+    .pad-btn:hover {
+      border-color: #94a3b8;
+    }
+
+    .pad-oct-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      opacity: 0.92;
+      pointer-events: none;
+    }
+
+    .pad-btn.in-scale {
+      background-color: #24334c;
+      border-color: rgba(241, 245, 249, 0.52);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .pad-btn.has-oct-color.in-scale {
+      background-color: #202e46;
+      background-image: linear-gradient(var(--oct-tint-strong), var(--oct-tint-strong));
+    }
+
+    .pad-btn.is-scale-root {
+      border-width: 2px;
+      border-color: #ffffff;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 8px rgba(255, 255, 255, 0.22);
+    }
+
+    .pad-btn.is-scale-root::after {
+      content: "";
+      position: absolute;
+      bottom: 4px;
+      left: 4px;
+      width: 5px;
+      height: 5px;
+      background: #ffffff;
+      transform: rotate(45deg);
+      border-radius: 1px;
+      box-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .pad-btn.is-scale-root .pad-note {
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    .pad-btn.out-of-scale {
+      background-color: #0b101b;
+      background-image: none;
+      border-color: #1e293b;
+    }
+
+    .pad-btn.out-of-scale .pad-oct-bar {
+      opacity: 0.38;
+    }
+
+    .pad-btn.out-of-scale .pad-note {
+      opacity: 0.38;
+      font-weight: 500;
+    }
+
+    .pad-btn.out-of-scale .dup-badge {
+      opacity: 0.55;
+    }
+
+    .pad-btn.is-duplicate {
+      border-style: dashed;
+    }
+
+    .dup-badge {
+      position: absolute;
+      top: 5px;
+      right: 3px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 1px 3px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #fbbf24;
+      pointer-events: none;
+    }
+
+    .pad-note {
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 1.15vw, 13px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .deg-badge {
+      position: absolute;
+      bottom: 2px;
+      right: 3px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 1px 4px;
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 2;
+      display: none;
+    }
+
+    .pad-btn.is-oct-dimmed {
+      opacity: 0.18;
+      filter: saturate(0.35);
+    }
+
+    .pad-btn.is-preview-root {
+      background-color: rgba(245, 158, 11, 0.34) !important;
+      background-image: none !important;
+      border-color: var(--accent-amber) !important;
+      border-style: solid !important;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.5), inset 0 0 8px rgba(251, 191, 36, 0.25);
+      opacity: 1 !important;
+      filter: none !important;
+      z-index: 2;
+    }
+
+    .pad-btn.is-preview-tone {
+      background-color: rgba(56, 189, 248, 0.28) !important;
+      background-image: none !important;
+      border-color: var(--accent-sky) !important;
+      border-style: solid !important;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+      opacity: 1 !important;
+      filter: none !important;
+      z-index: 2;
+    }
+
+    .pad-btn.is-playing-root {
+      background-color: #d97706 !important;
+      background-image: none !important;
+      border-color: #fef3c7 !important;
+      border-style: solid !important;
+      color: #ffffff !important;
+      transform: scale(0.95);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.9), inset 0 0 10px rgba(255, 255, 255, 0.35);
+      opacity: 1 !important;
+      filter: none !important;
+      z-index: 3;
+    }
+
+    .pad-btn.is-playing-tone {
+      background-color: #0284c7 !important;
+      background-image: none !important;
+      border-color: #e0f2fe !important;
+      border-style: solid !important;
+      color: #ffffff !important;
+      transform: scale(0.96);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.85), inset 0 0 8px rgba(255, 255, 255, 0.3);
+      opacity: 1 !important;
+      filter: none !important;
+      z-index: 3;
+    }
+
+    .pad-btn.is-preview-root .pad-note,
+    .pad-btn.is-preview-tone .pad-note,
+    .pad-btn.is-playing-root .pad-note,
+    .pad-btn.is-playing-tone .pad-note,
+    .pad-btn.is-preview-root .pad-oct-bar,
+    .pad-btn.is-preview-tone .pad-oct-bar,
+    .pad-btn.is-playing-root .pad-oct-bar,
+    .pad-btn.is-playing-tone .pad-oct-bar,
+    .pad-btn.is-preview-root .dup-badge,
+    .pad-btn.is-preview-tone .dup-badge,
+    .pad-btn.is-playing-root .dup-badge,
+    .pad-btn.is-playing-tone .dup-badge {
+      opacity: 1 !important;
+    }
+
+    .pad-btn.is-preview-root .deg-badge,
+    .pad-btn.is-playing-root .deg-badge {
+      display: block;
+      background: #fef3c7;
+      color: #78350f;
+    }
+
+    .pad-btn.is-preview-tone .deg-badge,
+    .pad-btn.is-playing-tone .deg-badge {
+      display: block;
+      background: #e0f2fe;
+      color: #0c4a6e;
+    }
+
+    /* =========================================
+       6. 統計パネル
+       ========================================= */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    @media (max-width: 560px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .stat-sub {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================
+       7. フッター
+       ========================================= */
+    .app-footer {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 12px 16px 24px;
+      border-top: 1px solid rgba(51, 65, 85, 0.7);
+      color: var(--text-dim);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .app-footer a {
+      color: var(--text-muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .app-footer a:hover {
+      color: var(--accent-fuchsia);
+    }
+  </style>
+</head>
+<body tabindex="-1">
+
+  <!-- ヘッダー -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">whisq-playground</h1>
+          </div>
+          <div class="brand-sub"><span data-i18n="brandSubBefore">hsjoihs 氏考案の </span><a href="https://github.com/sozysozbot/WHiSq" target="_blank" rel="noopener noreferrer" title="sozysozbot/WHiSq (GitHub)">WHiSq</a><span data-i18n="brandSubAfter"> 配列と、Launchpad 標準をはじめとする各種 8×8 レイアウトを比較・検証するための非公式ツール</span></div>
+        </div>
+      </div>
+
+      <div class="audio-controls">
+        <div id="live-readout" class="live-readout is-idle" data-i18n="readoutIdle">待機中</div>
+
+        <select id="synth-wave" class="ctrl-select" title="シンセ音色" data-i18n-title="synthWaveTitle">
+          <option value="epiano" selected data-i18n="waveEpiano">🎹 エレピ (E.Piano)</option>
+          <option value="sine" data-i18n="waveSine">〰️ サイン (Sine)</option>
+          <option value="pad" data-i18n="wavePad">☁️ パッド (Pad)</option>
+        </select>
+
+        <div class="vol-wrap" title="音量 / ミュート" data-i18n-title="volWrapTitle">
+          <button type="button" id="btn-mute" class="btn-mute" aria-label="ミュート切替" data-i18n-aria-label="muteAriaLabel">🔊</button>
+          <input type="range" id="vol-slider" min="0" max="100" value="65" />
+        </div>
+
+        <div class="mode-segmented" role="group" aria-label="Language" data-i18n-aria-label="langAriaLabel">
+          <button type="button" class="mode-btn lang-btn" data-lang="ja">JA</button>
+          <button type="button" class="mode-btn lang-btn" data-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 共通コントロールバー -->
+  <section class="control-bar">
+    <div class="control-inner">
+      <div class="control-top-row">
+        <!-- コード設定＆US左手キーマップ -->
+        <div class="chord-card">
+          <div class="chord-card-header">
+            <span class="section-label" data-i18n="chordSectionLabel">🎹 コード設定（US左手キー対応）</span>
+            <div class="mode-segmented" role="group" aria-label="キーボード操作モード" data-i18n-aria-label="kbdModeAriaLabel">
+              <button type="button" class="mode-btn is-active" data-kbd-mode="hold" data-i18n="kbdModeHold">ホールド</button>
+              <button type="button" class="mode-btn" data-kbd-mode="toggle" data-i18n="kbdModeToggle">トグル</button>
+              <button type="button" class="mode-btn" data-kbd-mode="off" data-i18n="kbdModeOff">無効</button>
+            </div>
+            <span id="chord-status-badge" class="status-badge">BASE: 単音</span>
+            <button type="button" id="kbd-focus-pill" class="focus-pill is-unfocused" title="クリックしてキーボード入力を有効化" data-i18n-title="focusPillTitle">
+              <span class="focus-dot" aria-hidden="true"></span>
+              <span id="kbd-focus-text">クリックしてキーボードを有効化</span>
+            </button>
+          </div>
+          <div id="us-keymap" class="keymap-rows"></div>
+        </div>
+
+        <!-- 表示モード・スケールガイド・トグル -->
+        <div class="options-card">
+          <div class="options-row">
+            <div class="field-group">
+              <span class="field-label" data-i18n="viewModeLabel">表示モード:</span>
+              <div class="mode-segmented" role="group" aria-label="表示モード切替" data-i18n-aria-label="viewModeAriaLabel">
+                <button type="button" class="mode-btn view-mode-btn is-active" data-view-mode="compare" data-i18n="viewCompare">比較（2面）</button>
+                <button type="button" class="mode-btn view-mode-btn" data-view-mode="single-left" data-i18n="viewSingleLeft">単独（左）</button>
+                <button type="button" class="mode-btn view-mode-btn" data-view-mode="single-right" data-i18n="viewSingleRight">単独（右）</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <span class="field-label" data-i18n="scaleGuideLabel">スケールガイド:</span>
+              <select id="root-select" class="ctrl-select"></select>
+              <select id="scale-select" class="ctrl-select"></select>
+            </div>
+          </div>
+
+          <div class="options-row">
+            <label class="toggle-pill">
+              <input type="checkbox" id="oct-color-toggle" checked />
+              <span data-i18n="toggleOctColor">同一オクターブ色分け</span>
+            </label>
+            <label class="toggle-pill">
+              <input type="checkbox" id="dup-toggle" checked />
+              <span data-i18n="toggleDup">重複エリア可視化</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- オクターブ凡例バー＆ヒント -->
+      <div class="octave-bar">
+        <div class="octave-chips">
+          <span class="field-label" data-i18n="octaveLegendLabel">オクターブ強調（ホバー/クリック固定）:</span>
+          <div id="octave-legend" class="octave-chips"></div>
+        </div>
+        <div id="hint-text" class="hint-text"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- メイン：8×8 グリッド -->
+  <main id="main-stage" class="main-stage">
+    <section id="panel-left" class="grid-panel"></section>
+    <section id="panel-right" class="grid-panel"></section>
+  </main>
+
+  <!-- フッター（クレジット・出典明記） -->
+  <footer class="app-footer">
+    <p id="footer-credit" style="margin: 0;">
+      <span id="footer-text">WHiSq（Wicki–Hayden in Squares）は hsjoihs 氏考案の配列です。whisq-playground は WHiSq と他の 8×8 グリッドレイアウトを比較・検証するための非公式ツールです。</span>
+      (<a href="https://github.com/sozysozbot/WHiSq" target="_blank" rel="noopener noreferrer">WHiSq on GitHub ↗</a>)
+    </p>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 0. 国際化 (JA / EN)
+      // ==========================================
+      const I18N = {
+        ja: {
+          pageTitle: 'whisq-playground | 8×8 グリッド音階レイアウト比較ツール',
+          brandSubBefore: 'hsjoihs 氏考案の ',
+          brandSubAfter: ' 配列と、Launchpad 標準をはじめとする各種 8×8 レイアウトを比較・検証するための非公式ツール',
+          readoutIdle: '待機中',
+          readoutPreviewPrefix: 'プレビュー: ',
+          synthWaveTitle: 'シンセ音色',
+          waveEpiano: '🎹 エレピ (E.Piano)',
+          waveSine: '〰️ サイン (Sine)',
+          wavePad: '☁️ パッド (Pad)',
+          volWrapTitle: '音量 / ミュート',
+          muteAriaLabel: 'ミュート切替',
+          langAriaLabel: '言語切替',
+          chordSectionLabel: '🎹 コード設定（US左手キー対応）',
+          kbdModeAriaLabel: 'キーボード操作モード',
+          kbdModeHold: 'ホールド',
+          kbdModeToggle: 'トグル',
+          kbdModeOff: '無効',
+          focusPillTitle: 'クリックしてキーボード入力を有効化',
+          focusActive: 'キーボード有効',
+          focusInactive: 'クリックしてキーボードを有効化',
+          viewModeLabel: '表示モード:',
+          viewModeAriaLabel: '表示モード切替',
+          viewCompare: '比較（2面）',
+          viewSingleLeft: '単独（左）',
+          viewSingleRight: '単独（右）',
+          scaleGuideLabel: 'スケールガイド:',
+          toggleOctColor: '同一オクターブ色分け',
+          toggleDup: '重複エリア可視化',
+          octaveLegendLabel: 'オクターブ強調（ホバー/クリック固定）:',
+          startMidiLabel: '開始MIDI:',
+          statUnique: 'ユニーク音数',
+          statDuplicates: '重複パッド数',
+          statRange: '音域',
+          statMissing: '音域内の歯抜け',
+          statMissingUnit: '音',
+          hintHold: '💡 左手で A/S/D/F・W/E/R・Z/X を押している間だけコード化。右手でパッドをホバー・押下して比較できます。',
+          hintToggle: '💡 左手キーでコードを固定切替（同じキーまたは Space で単音に戻ります）。',
+          hintOff: '💡 パッドをクリック／ドラッグすると表示中のグリッド上の同一音が連動発光＆発音します。',
+          footerText: 'WHiSq（Wicki–Hayden in Squares）は hsjoihs 氏考案の配列です。whisq-playground は WHiSq と他の 8×8 グリッドレイアウトを比較・検証するための非公式ツールです。',
+        },
+        en: {
+          pageTitle: 'whisq-playground | 8×8 Grid Note Layout Comparator',
+          brandSubBefore: 'An unofficial tool to compare and explore hsjoihs\'s ',
+          brandSubAfter: ' layout alongside Launchpad Chromatic and other 8×8 grid layouts',
+          readoutIdle: 'Idle',
+          readoutPreviewPrefix: 'Preview: ',
+          synthWaveTitle: 'Synth Tone',
+          waveEpiano: '🎹 E.Piano',
+          waveSine: '〰️ Sine',
+          wavePad: '☁️ Pad',
+          volWrapTitle: 'Volume / Mute',
+          muteAriaLabel: 'Toggle mute',
+          langAriaLabel: 'Language',
+          chordSectionLabel: '🎹 Chord Mode (US Left-Hand Keys)',
+          kbdModeAriaLabel: 'Keyboard control mode',
+          kbdModeHold: 'Hold',
+          kbdModeToggle: 'Toggle',
+          kbdModeOff: 'Off',
+          focusPillTitle: 'Click to enable keyboard input',
+          focusActive: 'Keyboard Active',
+          focusInactive: 'Click to enable keyboard',
+          viewModeLabel: 'View:',
+          viewModeAriaLabel: 'View mode',
+          viewCompare: 'Compare (2)',
+          viewSingleLeft: 'Single (Left)',
+          viewSingleRight: 'Single (Right)',
+          scaleGuideLabel: 'Scale Guide:',
+          toggleOctColor: 'Color by Octave',
+          toggleDup: 'Highlight Duplicates',
+          octaveLegendLabel: 'Focus Octave (hover / click to lock):',
+          startMidiLabel: 'Start MIDI:',
+          statUnique: 'Unique Notes',
+          statDuplicates: 'Duplicate Pads',
+          statRange: 'Pitch Range',
+          statMissing: 'Missing in Range',
+          statMissingUnit: 'notes',
+          hintHold: '💡 Hold A/S/D/F, W/E/R, or Z/X with your left hand to play chords, while hovering or clicking pads with your right hand.',
+          hintToggle: '💡 Press left-hand keys to toggle chords (press the same key or Space to return to single notes).',
+          hintOff: '💡 Click or drag pads to sound and highlight matching notes across visible grids.',
+          footerText: 'WHiSq (Wicki–Hayden in Squares) is a note layout designed by hsjoihs. whisq-playground is an unofficial tool for comparing WHiSq with other 8×8 grid layouts.',
+        },
+      };
+
+      function detectInitialLang() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const q = (params.get('lang') || '').toLowerCase();
+          if (q === 'ja' || q === 'en') return q;
+        } catch (_) {}
+
+        try {
+          const saved = window.localStorage.getItem('whisq-lang');
+          if (saved === 'ja' || saved === 'en') return saved;
+        } catch (_) {}
+
+        const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+          ? navigator.languages
+          : [navigator.language || ''];
+        const primary = String(langs[0] || '').toLowerCase();
+        return primary === 'ja' || primary.startsWith('ja-') ? 'ja' : 'en';
+      }
+
+      // ==========================================
+      // 1. 音楽理論・定数データ
+      // ==========================================
+      const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+      const OCTAVE_PALETTE = [
+        { bar: '#f43f5e', tint: 'rgba(244, 63, 94, 0.16)',  tintStrong: 'rgba(244, 63, 94, 0.28)' },  // Oct 0 / 8
+        { bar: '#f97316', tint: 'rgba(249, 115, 22, 0.16)', tintStrong: 'rgba(249, 115, 22, 0.28)' }, // Oct 1
+        { bar: '#eab308', tint: 'rgba(234, 179, 8, 0.16)',  tintStrong: 'rgba(234, 179, 8, 0.28)' },  // Oct 2
+        { bar: '#10b981', tint: 'rgba(16, 185, 129, 0.17)', tintStrong: 'rgba(16, 185, 129, 0.29)' }, // Oct 3 (デフォルト開始)
+        { bar: '#06b6d4', tint: 'rgba(6, 182, 212, 0.17)',  tintStrong: 'rgba(6, 182, 212, 0.29)' },  // Oct 4
+        { bar: '#3b82f6', tint: 'rgba(59, 130, 246, 0.18)', tintStrong: 'rgba(59, 130, 246, 0.30)' }, // Oct 5
+        { bar: '#a855f7', tint: 'rgba(168, 85, 247, 0.18)', tintStrong: 'rgba(168, 85, 247, 0.30)' }, // Oct 6
+        { bar: '#ec4899', tint: 'rgba(236, 72, 153, 0.17)', tintStrong: 'rgba(236, 72, 153, 0.29)' }, // Oct 7
+      ];
+
+      const SCALES = {
+        major:      { name: { ja: 'Major (メジャースケール)', en: 'Major' }, intervals: [0, 2, 4, 5, 7, 9, 11] },
+        minor:      { name: { ja: 'Natural Minor (マイナー)', en: 'Natural Minor' }, intervals: [0, 2, 3, 5, 7, 8, 10] },
+        majPen:     { name: { ja: 'Major Pentatonic', en: 'Major Pentatonic' }, intervals: [0, 2, 4, 7, 9] },
+        minPen:     { name: { ja: 'Minor Pentatonic', en: 'Minor Pentatonic' }, intervals: [0, 3, 5, 7, 10] },
+        dorian:     { name: { ja: 'Dorian', en: 'Dorian' }, intervals: [0, 2, 3, 5, 7, 9, 10] },
+        mixolydian: { name: { ja: 'Mixolydian', en: 'Mixolydian' }, intervals: [0, 2, 4, 5, 7, 9, 10] },
+        none:       { name: { ja: 'なし（全音表示）', en: 'None (Chromatic)' }, intervals: [] },
+      };
+
+      const CHORDS = {
+        off:  { name: { ja: '単音', en: 'Single' }, short: { ja: '単音', en: 'Single' }, key: 'Space', tones: [{ iv: 0, deg: 'R' }] },
+        maj:  { name: 'Major', short: 'Maj', key: 'D', tones: [{ iv: 0, deg: 'R' }, { iv: 4, deg: '3' }, { iv: 7, deg: '5' }] },
+        min:  { name: 'Minor', short: 'Min', key: 'F', tones: [{ iv: 0, deg: 'R' }, { iv: 3, deg: 'm3' }, { iv: 7, deg: '5' }] },
+        dom7: { name: '7 (Dom7)', short: '7', key: 'S', tones: [{ iv: 0, deg: 'R' }, { iv: 4, deg: '3' }, { iv: 7, deg: '5' }, { iv: 10, deg: 'b7' }] },
+        m7:   { name: 'm7', short: 'm7', key: 'A', tones: [{ iv: 0, deg: 'R' }, { iv: 3, deg: 'm3' }, { iv: 7, deg: '5' }, { iv: 10, deg: 'b7' }] },
+        maj7: { name: 'Maj7', short: 'Maj7', key: 'E', tones: [{ iv: 0, deg: 'R' }, { iv: 4, deg: '3' }, { iv: 7, deg: '5' }, { iv: 11, deg: '7' }] },
+        sus4: { name: 'sus4', short: 'sus4', key: 'R', tones: [{ iv: 0, deg: 'R' }, { iv: 5, deg: '4' }, { iv: 7, deg: '5' }] },
+        add9: { name: 'add9', short: 'add9', key: 'W', tones: [{ iv: 0, deg: 'R' }, { iv: 4, deg: '3' }, { iv: 7, deg: '5' }, { iv: 14, deg: '9' }] },
+        dim7: { name: 'dim7', short: 'dim7', key: 'X', tones: [{ iv: 0, deg: 'R' }, { iv: 3, deg: 'm3' }, { iv: 6, deg: 'b5' }, { iv: 9, deg: 'bb7' }] },
+        aug:  { name: 'aug', short: 'aug', key: 'Z', tones: [{ iv: 0, deg: 'R' }, { iv: 4, deg: '3' }, { iv: 8, deg: '#5' }] },
+      };
+
+      const KEY_TO_CHORD = {
+        KeyW: 'add9',
+        KeyE: 'maj7',
+        KeyR: 'sus4',
+        KeyA: 'm7',
+        KeyS: 'dom7',
+        KeyD: 'maj',
+        KeyF: 'min',
+        KeyZ: 'aug',
+        KeyX: 'dim7',
+        Space: 'off',
+      };
+
+      const KEYMAP_ROWS = [
+        [
+          { code: 'KeyW', key: 'W', chord: 'add9' },
+          { code: 'KeyE', key: 'E', chord: 'maj7' },
+          { code: 'KeyR', key: 'R', chord: 'sus4' },
+        ],
+        [
+          { code: 'KeyA', key: 'A', chord: 'm7' },
+          { code: 'KeyS', key: 'S', chord: 'dom7' },
+          { code: 'KeyD', key: 'D', chord: 'maj' },
+          { code: 'KeyF', key: 'F', chord: 'min' },
+        ],
+        [
+          { code: 'KeyZ', key: 'Z', chord: 'aug' },
+          { code: 'KeyX', key: 'X', chord: 'dim7' },
+          { code: 'Space', key: 'Space', chord: 'off' },
+        ],
+      ];
+
+      const PRESETS = {
+        launchpad_chromatic: { name: { ja: 'Launchpad 標準 Chromatic (+1, +5)', en: 'Launchpad Chromatic (+1, +5)' }, type: 'chromatic', dx: 1, dy: 5 },
+        whisq:               { name: { ja: 'WHiSq (+2, +5)', en: 'WHiSq (+2, +5)' }, type: 'chromatic', dx: 2, dy: 5 },
+        sequential:          { name: { ja: 'Sequential (+1, +8)', en: 'Sequential (+1, +8)' }, type: 'chromatic', dx: 1, dy: 8 },
+        harmonic_table:      { name: { ja: 'Harmonic Table 風 (+7, +4)', en: 'Harmonic Table-like (+7, +4)' }, type: 'chromatic', dx: 7, dy: 4 },
+        janko:               { name: { ja: 'Jankó 風 (+2, +1)', en: 'Jankó-like (+2, +1)' }, type: 'chromatic', dx: 2, dy: 1 },
+        scale_inkey:         { name: { ja: 'Scale (In-Key) 4度シフト', en: 'Scale (In-Key, 4th shift)' }, type: 'inkey', dx: 1, dy: 3 },
+        custom:              { name: { ja: 'カスタム (Δx, Δy)', en: 'Custom (Δx, Δy)' }, type: 'chromatic', dx: 1, dy: 5 },
+      };
+
+      function midiToInfo(midi) {
+        const clamped = Math.max(0, Math.min(127, Math.round(midi)));
+        const pc = clamped % 12;
+        const octave = Math.floor(clamped / 12) - 1; // MIDI 48 -> C3
+        return {
+          midi: clamped,
+          pc: pc,
+          octave: octave,
+          name: NOTE_NAMES[pc],
+          full: NOTE_NAMES[pc] + octave,
+        };
+      }
+
+      function getOctaveColor(octave) {
+        const idx = ((octave % OCTAVE_PALETTE.length) + OCTAVE_PALETTE.length) % OCTAVE_PALETTE.length;
+        return OCTAVE_PALETTE[idx];
+      }
+
+      // ==========================================
+      // 2. Web Audio API ポリフォニックシンセ
+      // ==========================================
+      class PolySynth {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.wave = 'epiano';
+          this.volume = 0.65;
+          this.muted = false;
+          this.activeVoices = [];
+        }
+
+        ensureContext() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return false;
+              this.ctx = new AudioCtx();
+              this.masterGain = this.ctx.createGain();
+              this.masterGain.gain.value = this.muted ? 0 : this.volume * 0.45;
+              this.masterGain.connect(this.ctx.destination);
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        updateGain() {
+          if (this.masterGain && this.ctx) {
+            const target = this.muted ? 0 : this.volume * 0.45;
+            this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
+          }
+        }
+
+        stopAll() {
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          this.activeVoices.forEach((v) => {
+            try {
+              v.gain.gain.cancelScheduledValues(now);
+              v.gain.gain.setTargetAtTime(0.0001, now, 0.04);
+              v.oscs.forEach((o) => {
+                try { o.stop(now + 0.16); } catch (_) {}
+              });
+            } catch (_) {}
+          });
+          this.activeVoices = [];
+        }
+
+        playChord(midiList) {
+          if (!this.ensureContext() || !midiList || midiList.length === 0) return;
+          this.stopAll();
+
+          const now = this.ctx.currentTime;
+          const perNoteGain = 0.7 / Math.sqrt(midiList.length);
+
+          midiList.forEach((midi) => {
+            const freq = 440 * Math.pow(2, (midi - 69) / 12);
+            const env = this.ctx.createGain();
+            env.connect(this.masterGain);
+
+            const oscs = [];
+
+            if (this.wave === 'epiano') {
+              const o1 = this.ctx.createOscillator();
+              const o2 = this.ctx.createOscillator();
+              const o2Gain = this.ctx.createGain();
+              o1.type = 'triangle';
+              o2.type = 'sine';
+              o1.frequency.setValueAtTime(freq, now);
+              o2.frequency.setValueAtTime(freq * 2, now);
+              o2Gain.gain.setValueAtTime(0.28, now);
+              o2Gain.gain.exponentialRampToValueAtTime(0.02, now + 0.45);
+              o1.connect(env);
+              o2.connect(o2Gain);
+              o2Gain.connect(env);
+              env.gain.setValueAtTime(0.001, now);
+              env.gain.linearRampToValueAtTime(perNoteGain, now + 0.012);
+              env.gain.exponentialRampToValueAtTime(perNoteGain * 0.45, now + 0.35);
+              o1.start(now);
+              o2.start(now);
+              oscs.push(o1, o2);
+            } else if (this.wave === 'pad') {
+              const o1 = this.ctx.createOscillator();
+              const o2 = this.ctx.createOscillator();
+              const filter = this.ctx.createBiquadFilter();
+              o1.type = 'sawtooth';
+              o2.type = 'triangle';
+              o1.frequency.setValueAtTime(freq, now);
+              o2.frequency.setValueAtTime(freq * 1.004, now);
+              filter.type = 'lowpass';
+              filter.frequency.setValueAtTime(Math.min(freq * 4, 2400), now);
+              o1.connect(filter);
+              o2.connect(filter);
+              filter.connect(env);
+              env.gain.setValueAtTime(0.001, now);
+              env.gain.linearRampToValueAtTime(perNoteGain * 0.75, now + 0.12);
+              o1.start(now);
+              o2.start(now);
+              oscs.push(o1, o2);
+            } else {
+              const o1 = this.ctx.createOscillator();
+              o1.type = 'sine';
+              o1.frequency.setValueAtTime(freq, now);
+              o1.connect(env);
+              env.gain.setValueAtTime(0.001, now);
+              env.gain.linearRampToValueAtTime(perNoteGain * 0.9, now + 0.015);
+              o1.start(now);
+              oscs.push(o1);
+            }
+
+            this.activeVoices.push({ oscs: oscs, gain: env });
+          });
+        }
+      }
+
+      const synth = new PolySynth();
+
+      // ==========================================
+      // 3. アプリケーション状態
+      // ==========================================
+      const state = {
+        lang: detectInitialLang(), // 'ja' | 'en'
+        viewMode: 'compare',       // 'compare' | 'single-left' | 'single-right'
+        baseChord: 'off',
+        kbdMode: 'hold',           // 'hold' | 'toggle' | 'off'
+        heldKeyStack: [],
+        root: 0,                   // C
+        scale: 'major',
+        showOctaveColors: true,
+        showDuplicates: true,
+        hoveredOctave: null,
+        lockedOctave: null,
+        hoveredBaseMidi: null,
+        pressedBaseMidi: null,
+        isPointerDown: false,
+        grids: {
+          left: {
+            id: 'left',
+            badge: 'GRID A',
+            preset: 'launchpad_chromatic',
+            dx: 1,
+            dy: 5,
+            baseMidi: 48, // C3
+          },
+          right: {
+            id: 'right',
+            badge: 'GRID B',
+            preset: 'whisq',
+            dx: 2,
+            dy: 5,
+            baseMidi: 48, // C3
+          },
+        },
+      };
+
+      const presentOctaves = new Set();
+
+      function t(key) {
+        const dict = I18N[state.lang] || I18N.en;
+        return dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
+      }
+
+      function localizeValue(val) {
+        if (val && typeof val === 'object') {
+          return val[state.lang] !== undefined ? val[state.lang] : (val.en || val.ja || '');
+        }
+        return String(val || '');
+      }
+
+      function getChordName(chordKey) {
+        const ch = CHORDS[chordKey] || CHORDS.off;
+        return localizeValue(ch.name);
+      }
+
+      function getChordShort(chordKey) {
+        const ch = CHORDS[chordKey] || CHORDS.off;
+        return localizeValue(ch.short);
+      }
+
+      function getScaleName(scaleKey) {
+        const sc = SCALES[scaleKey];
+        return sc ? localizeValue(sc.name) : scaleKey;
+      }
+
+      function getPresetName(presetKey) {
+        const p = PRESETS[presetKey];
+        return p ? localizeValue(p.name) : presetKey;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = state.lang;
+        document.title = t('pageTitle');
+
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          el.textContent = t(el.dataset.i18n);
+        });
+        document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+          el.title = t(el.dataset.i18nTitle);
+        });
+        document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+          el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+        });
+
+        const footerTextEl = document.getElementById('footer-text');
+        if (footerTextEl) {
+          footerTextEl.textContent = t('footerText');
+        }
+
+        document.querySelectorAll('.lang-btn').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.lang === state.lang);
+        });
+
+        const scaleSel = document.getElementById('scale-select');
+        if (scaleSel) {
+          Array.from(scaleSel.options).forEach((opt) => {
+            opt.textContent = getScaleName(opt.value);
+          });
+        }
+
+        document.querySelectorAll('#us-keymap .kbd-cap').forEach((btn) => {
+          const chordKey = btn.dataset.chord;
+          const keyLabel = btn.dataset.keyLabel || '';
+          const labelSpan = btn.querySelector('.kbd-chord-label');
+          btn.title = `${getChordName(chordKey)} [${keyLabel}]`;
+          if (labelSpan) {
+            labelSpan.textContent = getChordShort(chordKey);
+          }
+        });
+
+        ['left', 'right'].forEach((side) => {
+          const presetSel = document.getElementById(`preset-${side}`);
+          if (presetSel) {
+            Array.from(presetSel.options).forEach((opt) => {
+              opt.textContent = getPresetName(opt.value);
+            });
+          }
+          const startMidiLabel = document.getElementById(`start-midi-label-${side}`);
+          if (startMidiLabel) {
+            startMidiLabel.textContent = t('startMidiLabel');
+          }
+        });
+
+        updateFocusIndicator();
+        updateChordUI();
+        renderAllGrids();
+      }
+
+      // ==========================================
+      // 4. フォーカス制御＆コード計算ヘルパー
+      // ==========================================
+      function focusAppBody() {
+        try {
+          window.focus();
+          if (document.body && typeof document.body.focus === 'function') {
+            document.body.focus({ preventScroll: true });
+          }
+        } catch (_) {}
+        updateFocusIndicator();
+      }
+
+      function updateFocusIndicator() {
+        const pill = document.getElementById('kbd-focus-pill');
+        const text = document.getElementById('kbd-focus-text');
+        if (!pill || !text) return;
+
+        const hasFocus = document.hasFocus();
+        pill.classList.toggle('is-focused', hasFocus);
+        pill.classList.toggle('is-unfocused', !hasFocus);
+        text.textContent = hasFocus ? t('focusActive') : t('focusInactive');
+      }
+
+      function getActiveChordKey() {
+        if (state.kbdMode === 'hold' && state.heldKeyStack.length > 0) {
+          const latestCode = state.heldKeyStack[state.heldKeyStack.length - 1];
+          return KEY_TO_CHORD[latestCode] || state.baseChord;
+        }
+        return state.baseChord;
+      }
+
+      function getChordMap(baseMidi) {
+        const map = new Map();
+        if (baseMidi === null || baseMidi === undefined) return map;
+        const activeChord = getActiveChordKey();
+        const def = CHORDS[activeChord] || CHORDS.off;
+        def.tones.forEach((t, idx) => {
+          const m = baseMidi + t.iv;
+          if (m >= 0 && m <= 127) {
+            map.set(m, { deg: t.deg, isRoot: idx === 0 });
+          }
+        });
+        return map;
+      }
+
+      // ==========================================
+      // 5. グリッド音階計算＆統計
+      // ==========================================
+      function computeGridNotes(gridCfg) {
+        const preset = PRESETS[gridCfg.preset] || PRESETS.custom;
+        const cells = [];
+        const freqMap = new Map();
+
+        let scaleIntervals = SCALES[state.scale] ? SCALES[state.scale].intervals : [];
+        if (scaleIntervals.length === 0) {
+          scaleIntervals = SCALES.major.intervals;
+        }
+
+        // y=7 (最上段) -> y=0 (最下段), x=0 (左) -> x=7 (右)
+        for (let y = 7; y >= 0; y--) {
+          for (let x = 0; x < 8; x++) {
+            let midi;
+            if (preset.type === 'inkey') {
+              const stepIndex = x + y * 3;
+              const len = scaleIntervals.length;
+              const octShift = Math.floor(stepIndex / len);
+              const idxInScale = ((stepIndex % len) + len) % len;
+              const baseOctStart = Math.floor(gridCfg.baseMidi / 12) * 12 + state.root;
+              midi = baseOctStart + octShift * 12 + scaleIntervals[idxInScale];
+            } else {
+              midi = gridCfg.baseMidi + x * gridCfg.dx + y * gridCfg.dy;
+            }
+
+            midi = Math.max(0, Math.min(127, midi));
+            freqMap.set(midi, (freqMap.get(midi) || 0) + 1);
+            cells.push({ x: x, y: y, midi: midi });
+          }
+        }
+
+        const uniqueNotes = Array.from(freqMap.keys()).sort((a, b) => a - b);
+        const minMidi = uniqueNotes[0];
+        const maxMidi = uniqueNotes[uniqueNotes.length - 1];
+        const uniqueCount = uniqueNotes.length;
+        const dupPads = 64 - uniqueCount;
+        const spanSemitones = maxMidi - minMidi;
+        const spanOctaves = (spanSemitones / 12).toFixed(1);
+        const missingInSpan = (spanSemitones + 1) - uniqueCount;
+
+        return {
+          cells: cells,
+          freqMap: freqMap,
+          stats: {
+            uniqueCount: uniqueCount,
+            dupPads: dupPads,
+            minInfo: midiToInfo(minMidi),
+            maxInfo: midiToInfo(maxMidi),
+            spanOctaves: spanOctaves,
+            missingInSpan: missingInSpan,
+          },
+        };
+      }
+
+      // ==========================================
+      // 6. UI構築＆描画
+      // ==========================================
+      function initGlobalControls() {
+        document.querySelectorAll('.lang-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextLang = btn.dataset.lang;
+            if (nextLang === 'ja' || nextLang === 'en') {
+              state.lang = nextLang;
+              try { window.localStorage.setItem('whisq-lang', nextLang); } catch (_) {}
+              applyLanguage();
+              focusAppBody();
+            }
+          });
+        });
+
+        const keymapEl = document.getElementById('us-keymap');
+        KEYMAP_ROWS.forEach((row, idx) => {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'keymap-row' + (idx === 0 ? ' row-1' : idx === 1 ? ' row-2' : ' row-3');
+          row.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'kbd-cap';
+            btn.dataset.code = item.code;
+            btn.dataset.chord = item.chord;
+            btn.dataset.keyLabel = item.key;
+            btn.title = `${getChordName(item.chord)} [${item.key}]`;
+            btn.innerHTML = `<span class="kbd-key">${item.key}</span><span class="kbd-chord-label">${getChordShort(item.chord)}</span>`;
+            btn.addEventListener('click', () => {
+              state.baseChord = (state.baseChord === item.chord && item.chord !== 'off') ? 'off' : item.chord;
+              onChordStateChanged();
+              focusAppBody();
+            });
+            rowDiv.appendChild(btn);
+          });
+          keymapEl.appendChild(rowDiv);
+        });
+
+        const focusPill = document.getElementById('kbd-focus-pill');
+        if (focusPill) {
+          focusPill.addEventListener('click', () => {
+            synth.ensureContext();
+            focusAppBody();
+          });
+        }
+
+        document.querySelectorAll('.mode-btn[data-kbd-mode]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.kbdMode = btn.dataset.kbdMode;
+            state.heldKeyStack = [];
+            document.querySelectorAll('.mode-btn[data-kbd-mode]').forEach((b) => {
+              b.classList.toggle('is-active', b.dataset.kbdMode === state.kbdMode);
+            });
+            onChordStateChanged();
+            focusAppBody();
+          });
+        });
+
+        document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.viewMode = btn.dataset.viewMode;
+            document.querySelectorAll('.view-mode-btn').forEach((b) => {
+              b.classList.toggle('is-active', b.dataset.viewMode === state.viewMode);
+            });
+            applyViewMode();
+            renderAllGrids();
+            focusAppBody();
+          });
+        });
+
+        const rootSel = document.getElementById('root-select');
+        NOTE_NAMES.forEach((n, idx) => {
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = `Root: ${n}`;
+          if (idx === state.root) opt.selected = true;
+          rootSel.appendChild(opt);
+        });
+        rootSel.addEventListener('change', (e) => {
+          state.root = parseInt(e.target.value, 10);
+          renderAllGrids();
+          focusAppBody();
+        });
+
+        const scaleSel = document.getElementById('scale-select');
+        Object.keys(SCALES).forEach((key) => {
+          const opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = getScaleName(key);
+          if (key === state.scale) opt.selected = true;
+          scaleSel.appendChild(opt);
+        });
+        scaleSel.addEventListener('change', (e) => {
+          state.scale = e.target.value;
+          renderAllGrids();
+          focusAppBody();
+        });
+
+        document.getElementById('oct-color-toggle').addEventListener('change', (e) => {
+          state.showOctaveColors = e.target.checked;
+          renderAllGrids();
+          focusAppBody();
+        });
+
+        document.getElementById('dup-toggle').addEventListener('change', (e) => {
+          state.showDuplicates = e.target.checked;
+          renderAllGrids();
+          focusAppBody();
+        });
+
+        document.getElementById('synth-wave').addEventListener('change', (e) => {
+          synth.wave = e.target.value;
+          focusAppBody();
+        });
+
+        const volSlider = document.getElementById('vol-slider');
+        volSlider.addEventListener('input', (e) => {
+          synth.volume = parseInt(e.target.value, 10) / 100;
+          synth.updateGain();
+        });
+        volSlider.addEventListener('change', () => {
+          focusAppBody();
+        });
+
+        const muteBtn = document.getElementById('btn-mute');
+        muteBtn.addEventListener('click', () => {
+          synth.muted = !synth.muted;
+          muteBtn.textContent = synth.muted ? '🔇' : '🔊';
+          synth.updateGain();
+          focusAppBody();
+        });
+      }
+
+      function buildPanelShell(side) {
+        const cfg = state.grids[side];
+        const panel = document.getElementById(`panel-${side}`);
+        const presetOptions = Object.keys(PRESETS)
+          .map((k) => `<option value="${k}" ${k === cfg.preset ? 'selected' : ''}>${getPresetName(k)}</option>`)
+          .join('');
+
+        panel.innerHTML = `
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-badge ${side === 'right' ? 'is-right' : ''}">${cfg.badge}</span>
+              <select id="preset-${side}" class="ctrl-select">${presetOptions}</select>
+            </div>
+          </div>
+
+          <div class="panel-controls">
+            <div class="vector-inputs">
+              <span>Δx:</span>
+              <input type="number" id="dx-${side}" class="ctrl-input" value="${cfg.dx}" min="-12" max="12" />
+              <span>Δy:</span>
+              <input type="number" id="dy-${side}" class="ctrl-input" value="${cfg.dy}" min="-12" max="12" />
+            </div>
+            <div class="vector-inputs" style="margin-left:auto;">
+              <span id="start-midi-label-${side}">${t('startMidiLabel')}</span>
+              <input type="number" id="base-${side}" class="ctrl-input" value="${cfg.baseMidi}" min="0" max="96" />
+              <span id="base-label-${side}" class="start-note-badge">${midiToInfo(cfg.baseMidi).full}</span>
+            </div>
+          </div>
+
+          <div id="grid-${side}" class="pad-grid"></div>
+          <div id="stats-${side}" class="stats-grid"></div>
+        `;
+
+        const presetEl = document.getElementById(`preset-${side}`);
+        const dxEl = document.getElementById(`dx-${side}`);
+        const dyEl = document.getElementById(`dy-${side}`);
+        const baseEl = document.getElementById(`base-${side}`);
+        const baseLabelEl = document.getElementById(`base-label-${side}`);
+
+        presetEl.addEventListener('change', (e) => {
+          const val = e.target.value;
+          cfg.preset = val;
+          const p = PRESETS[val];
+          if (p && val !== 'custom') {
+            cfg.dx = p.dx;
+            cfg.dy = p.dy;
+            dxEl.value = String(cfg.dx);
+            dyEl.value = String(cfg.dy);
+          }
+          renderAllGrids();
+          focusAppBody();
+        });
+
+        const onCustomVecChange = () => {
+          const dx = parseInt(dxEl.value, 10);
+          const dy = parseInt(dyEl.value, 10);
+          if (!Number.isNaN(dx)) cfg.dx = dx;
+          if (!Number.isNaN(dy)) cfg.dy = dy;
+          cfg.preset = 'custom';
+          presetEl.value = 'custom';
+          renderAllGrids();
+        };
+        dxEl.addEventListener('change', onCustomVecChange);
+        dyEl.addEventListener('change', onCustomVecChange);
+
+        baseEl.addEventListener('change', () => {
+          let v = parseInt(baseEl.value, 10);
+          if (Number.isNaN(v)) v = 48;
+          v = Math.max(0, Math.min(96, v));
+          cfg.baseMidi = v;
+          baseEl.value = String(v);
+          baseLabelEl.textContent = midiToInfo(v).full;
+          renderAllGrids();
+        });
+      }
+
+      function renderSingleGrid(side) {
+        const cfg = state.grids[side];
+        const gridEl = document.getElementById(`grid-${side}`);
+        const statsEl = document.getElementById(`stats-${side}`);
+        if (!gridEl || !statsEl) return;
+
+        const { cells, freqMap, stats } = computeGridNotes(cfg);
+
+        const scaleDef = SCALES[state.scale];
+        const hasScale = scaleDef && scaleDef.intervals.length > 0;
+        const scaleSet = new Set(scaleDef ? scaleDef.intervals.map((iv) => (state.root + iv) % 12) : []);
+
+        gridEl.innerHTML = '';
+        const frag = document.createDocumentFragment();
+
+        cells.forEach((cell) => {
+          const info = midiToInfo(cell.midi);
+          presentOctaves.add(info.octave);
+
+          const count = freqMap.get(cell.midi) || 1;
+          const isDup = count > 1;
+          const octColor = getOctaveColor(info.octave);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pad-btn';
+          btn.dataset.midi = String(cell.midi);
+          btn.dataset.octave = String(info.octave);
+
+          if (hasScale) {
+            if (info.pc === state.root) {
+              btn.classList.add('in-scale', 'is-scale-root');
+            } else if (scaleSet.has(info.pc)) {
+              btn.classList.add('in-scale');
+            } else {
+              btn.classList.add('out-of-scale');
+            }
+          }
+
+          if (state.showDuplicates && isDup) {
+            btn.classList.add('is-duplicate');
+          }
+
+          if (state.showOctaveColors) {
+            btn.classList.add('has-oct-color');
+            btn.style.setProperty('--oct-tint', octColor.tint);
+            btn.style.setProperty('--oct-tint-strong', octColor.tintStrong);
+          }
+
+          const octBarHtml = state.showOctaveColors
+            ? `<span class="pad-oct-bar" style="background:${octColor.bar};"></span>`
+            : '';
+          const dupHtml = (state.showDuplicates && isDup)
+            ? `<span class="dup-badge">×${count}</span>`
+            : '';
+
+          btn.innerHTML = `
+            ${octBarHtml}
+            ${dupHtml}
+            <span class="pad-note">${info.full}</span>
+            <span class="deg-badge"></span>
+          `;
+
+          btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            focusAppBody();
+            state.isPointerDown = true;
+            state.pressedBaseMidi = cell.midi;
+            state.hoveredBaseMidi = cell.midi;
+            triggerCurrentChordSound();
+            updateSyncHighlights();
+          });
+
+          btn.addEventListener('pointerenter', () => {
+            state.hoveredBaseMidi = cell.midi;
+            if (state.isPointerDown && state.pressedBaseMidi !== cell.midi) {
+              state.pressedBaseMidi = cell.midi;
+              triggerCurrentChordSound();
+            }
+            updateSyncHighlights();
+          });
+
+          btn.addEventListener('pointerleave', () => {
+            if (state.hoveredBaseMidi === cell.midi) {
+              state.hoveredBaseMidi = null;
+              updateSyncHighlights();
+            }
+          });
+
+          frag.appendChild(btn);
+        });
+
+        gridEl.appendChild(frag);
+
+        statsEl.innerHTML = `
+          <div class="stat-box">
+            <span class="stat-label">${t('statUnique')}</span>
+            <span class="stat-val">${stats.uniqueCount} <span class="stat-sub">/ 64</span></span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">${t('statDuplicates')}</span>
+            <span class="stat-val">${stats.dupPads} <span class="stat-sub">pads</span></span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">${t('statRange')}</span>
+            <span class="stat-val">${stats.minInfo.full}–${stats.maxInfo.full}</span>
+            <span class="stat-sub">${stats.spanOctaves} oct</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">${t('statMissing')}</span>
+            <span class="stat-val">${stats.missingInSpan} <span class="stat-sub">${t('statMissingUnit')}</span></span>
+          </div>
+        `;
+      }
+
+      function renderOctaveLegend() {
+        const legendEl = document.getElementById('octave-legend');
+        if (!legendEl) return;
+        legendEl.innerHTML = '';
+        const sortedOcts = Array.from(presentOctaves).sort((a, b) => a - b);
+
+        if (state.lockedOctave !== null && !presentOctaves.has(state.lockedOctave)) {
+          state.lockedOctave = null;
+        }
+
+        sortedOcts.forEach((oct) => {
+          const c = getOctaveColor(oct);
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'oct-chip' + (state.lockedOctave === oct ? ' is-locked' : '');
+          chip.innerHTML = `<span class="oct-dot" style="background:${c.bar};"></span><span>Oct ${oct}</span>`;
+
+          chip.addEventListener('mouseenter', () => {
+            state.hoveredOctave = oct;
+            updateSyncHighlights();
+          });
+          chip.addEventListener('mouseleave', () => {
+            if (state.hoveredOctave === oct) {
+              state.hoveredOctave = null;
+              updateSyncHighlights();
+            }
+          });
+          chip.addEventListener('click', () => {
+            state.lockedOctave = state.lockedOctave === oct ? null : oct;
+            renderOctaveLegend();
+            updateSyncHighlights();
+            focusAppBody();
+          });
+
+          legendEl.appendChild(chip);
+        });
+      }
+
+      function applyViewMode() {
+        const stage = document.getElementById('main-stage');
+        const leftPanel = document.getElementById('panel-left');
+        const rightPanel = document.getElementById('panel-right');
+        if (!stage || !leftPanel || !rightPanel) return;
+
+        const isSingle = state.viewMode !== 'compare';
+        stage.classList.toggle('is-single', isSingle);
+        leftPanel.classList.toggle('is-hidden-panel', state.viewMode === 'single-right');
+        rightPanel.classList.toggle('is-hidden-panel', state.viewMode === 'single-left');
+      }
+
+      function renderAllGrids() {
+        presentOctaves.clear();
+        if (state.viewMode === 'compare' || state.viewMode === 'single-left') {
+          renderSingleGrid('left');
+        }
+        if (state.viewMode === 'compare' || state.viewMode === 'single-right') {
+          renderSingleGrid('right');
+        }
+        renderOctaveLegend();
+        updateSyncHighlights();
+      }
+
+      // ==========================================
+      // 7. 同期ハイライト・発音・ステータス更新
+      // ==========================================
+      function triggerCurrentChordSound() {
+        if (state.pressedBaseMidi === null) return;
+        const chordMap = getChordMap(state.pressedBaseMidi);
+        synth.playChord(Array.from(chordMap.keys()));
+      }
+
+      function releasePadPress() {
+        if (!state.isPointerDown && state.pressedBaseMidi === null) return;
+        state.isPointerDown = false;
+        state.pressedBaseMidi = null;
+        synth.stopAll();
+        updateSyncHighlights();
+      }
+
+      function updateChordUI() {
+        const activeChord = getActiveChordKey();
+        const isHolding = state.kbdMode === 'hold' && state.heldKeyStack.length > 0;
+        const latestCode = isHolding ? state.heldKeyStack[state.heldKeyStack.length - 1] : null;
+        const badge = document.getElementById('chord-status-badge');
+
+        if (badge) {
+          if (isHolding) {
+            const ch = CHORDS[activeChord];
+            const keyTxt = latestCode === 'Space' ? 'Space' : ch.key;
+            badge.textContent = `HOLDING: ${getChordShort(activeChord)} [${keyTxt}]`;
+            badge.className = 'status-badge is-holding';
+          } else {
+            badge.textContent = `BASE: ${getChordShort(state.baseChord)}`;
+            badge.className = state.baseChord === 'off'
+              ? 'status-badge'
+              : 'status-badge is-base-active';
+          }
+        }
+
+        const heldSet = new Set(state.heldKeyStack);
+        document.querySelectorAll('#us-keymap .kbd-cap').forEach((btn) => {
+          const code = btn.dataset.code;
+          const chord = btn.dataset.chord;
+          const isHeldBtn = isHolding && heldSet.has(code);
+          const isBaseBtn = !isHolding && state.baseChord === chord;
+          btn.classList.toggle('is-held', isHeldBtn);
+          btn.classList.toggle('is-base', isBaseBtn);
+        });
+
+        const hintEl = document.getElementById('hint-text');
+        if (hintEl) {
+          if (state.kbdMode === 'hold') {
+            hintEl.textContent = t('hintHold');
+          } else if (state.kbdMode === 'toggle') {
+            hintEl.textContent = t('hintToggle');
+          } else {
+            hintEl.textContent = t('hintOff');
+          }
+        }
+      }
+
+      function updateSyncHighlights() {
+        const activeOctFocus = state.hoveredOctave !== null ? state.hoveredOctave : state.lockedOctave;
+        const playingMap = getChordMap(state.pressedBaseMidi);
+        const previewMap = state.pressedBaseMidi === null ? getChordMap(state.hoveredBaseMidi) : new Map();
+        const activeChord = getActiveChordKey();
+        const isChordMode = activeChord !== 'off';
+
+        const readout = document.getElementById('live-readout');
+        const targetBase = state.pressedBaseMidi !== null ? state.pressedBaseMidi : state.hoveredBaseMidi;
+        if (readout) {
+          if (targetBase !== null) {
+            const baseName = midiToInfo(targetBase).full;
+            const label = isChordMode ? `${baseName} ${getChordShort(activeChord)}` : baseName;
+            readout.textContent = state.pressedBaseMidi !== null ? `♪ ${label}` : `${t('readoutPreviewPrefix')}${label}`;
+            readout.classList.remove('is-idle');
+          } else {
+            readout.textContent = t('readoutIdle');
+            readout.classList.add('is-idle');
+          }
+        }
+
+        const pads = document.querySelectorAll('.pad-btn');
+        pads.forEach((pad) => {
+          const midi = parseInt(pad.dataset.midi, 10);
+          const oct = parseInt(pad.dataset.octave, 10);
+          const degEl = pad.querySelector('.deg-badge');
+
+          pad.classList.remove('is-playing-root', 'is-playing-tone', 'is-preview-root', 'is-preview-tone', 'is-oct-dimmed');
+
+          if (activeOctFocus !== null && oct !== activeOctFocus) {
+            pad.classList.add('is-oct-dimmed');
+          }
+
+          if (playingMap.has(midi)) {
+            const info = playingMap.get(midi);
+            pad.classList.add(info.isRoot ? 'is-playing-root' : 'is-playing-tone');
+            if (degEl) {
+              degEl.textContent = isChordMode ? info.deg : '';
+              degEl.style.display = isChordMode ? '' : 'none';
+            }
+          } else if (previewMap.has(midi)) {
+            const info = previewMap.get(midi);
+            pad.classList.add(info.isRoot ? 'is-preview-root' : 'is-preview-tone');
+            if (degEl) {
+              degEl.textContent = isChordMode ? info.deg : '';
+              degEl.style.display = isChordMode ? '' : 'none';
+            }
+          } else if (degEl) {
+            degEl.textContent = '';
+            degEl.style.display = 'none';
+          }
+        });
+      }
+
+      function onChordStateChanged() {
+        updateChordUI();
+        if (state.isPointerDown && state.pressedBaseMidi !== null) {
+          triggerCurrentChordSound();
+        }
+        updateSyncHighlights();
+      }
+
+      // ==========================================
+      // 8. US配列・左手キーボードイベント
+      // ==========================================
+      function isTextOrNumberInput(el) {
+        if (!el) return false;
+        if (el.isContentEditable) return true;
+        const tag = el.tagName;
+        if (tag === 'TEXTAREA') return true;
+        if (tag === 'INPUT') {
+          const type = (el.type || 'text').toLowerCase();
+          return type === 'text' || type === 'number' || type === 'search' || type === 'email' || type === 'password';
+        }
+        return false;
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (state.kbdMode === 'off') return;
+        if (isTextOrNumberInput(document.activeElement)) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const chord = KEY_TO_CHORD[e.code];
+        if (!chord) return;
+
+        e.preventDefault();
+        if (e.repeat) return;
+
+        if (state.kbdMode === 'hold') {
+          if (!state.heldKeyStack.includes(e.code)) {
+            state.heldKeyStack.push(e.code);
+            onChordStateChanged();
+          }
+        } else if (state.kbdMode === 'toggle') {
+          if (chord === 'off') {
+            state.baseChord = 'off';
+          } else {
+            state.baseChord = state.baseChord === chord ? 'off' : chord;
+          }
+          onChordStateChanged();
+        }
+      }, true);
+
+      window.addEventListener('keyup', (e) => {
+        if (state.kbdMode !== 'hold') return;
+        if (isTextOrNumberInput(document.activeElement)) return;
+        const idx = state.heldKeyStack.indexOf(e.code);
+        if (idx !== -1) {
+          state.heldKeyStack.splice(idx, 1);
+          onChordStateChanged();
+        }
+      }, true);
+
+      window.addEventListener('focus', updateFocusIndicator);
+
+      window.addEventListener('blur', () => {
+        if (state.heldKeyStack.length > 0) {
+          state.heldKeyStack = [];
+          onChordStateChanged();
+        }
+        releasePadPress();
+        updateFocusIndicator();
+      });
+
+      document.addEventListener('DOMContentLoaded', focusAppBody);
+      window.addEventListener('load', focusAppBody);
+      setTimeout(focusAppBody, 100);
+
+      document.body.addEventListener('mouseenter', () => {
+        if (!document.hasFocus()) {
+          focusAppBody();
+        }
+      }, { passive: true });
+
+      document.body.addEventListener('pointerdown', (e) => {
+        if (!isTextOrNumberInput(e.target)) {
+          window.focus();
+          updateFocusIndicator();
+        }
+      }, true);
+
+      window.addEventListener('pointerup', releasePadPress);
+      window.addEventListener('pointercancel', releasePadPress);
+
+      // ==========================================
+      // 9. 初期化
+      // ==========================================
+      initGlobalControls();
+      buildPanelShell('left');
+      buildPanelShell('right');
+      applyViewMode();
+      applyLanguage();
+      focusAppBody();
+    })();
+  </script>
+</body>
+</html>
